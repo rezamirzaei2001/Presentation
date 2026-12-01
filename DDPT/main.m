@@ -179,10 +179,184 @@ magSampled = 20*log10(abs(fftSampled)/NResample);
 % title('Spectrum of Sampled Signal at 12 kHz');
 % grid on;
 
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% section four (Digital Bandpass Filter)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+fL = 1000;
+fH = 3000;
+filterOrder = 60;
+
+x = dataSampled(:);
+freqDomain = [fL fH] / (fsNew/2);
+ 
+h = fir1(filterOrder, freqDomain, 'bandpass', hamming(filterOrder+1));
+
+% پاسخ فرکانسی فیلتر
+[H, fResponse] = freqz(h, 1, 8192, fsNew);
+
+Magnitude_dB = 20*log10(abs(H));
+Phase = unwrap(angle(H));
+
+% figure;subplot(2,1,1);
+% plot(fResponse, Magnitude_dB, 'b');
+% xlabel('Frequency (Hz)');ylabel('Magnitude (dB)');
+% title('FIR Bandpass Filter - Magnitude Response');grid on;
+% 
+% subplot(2,1,2);plot(fResponse, Phase, 'r');
+% xlabel('Frequency (Hz)');ylabel('Phase (rad)');
+% title('FIR Bandpass Filter - Phase Response');grid on;
+
+% figure;stem(0:filterOrder, h, 'filled');
+% xlabel('Sample Index');ylabel('Amplitude');
+% title('Impulse Response of FIR Bandpass Filter');grid on;
+
+dataBandpass = filter(h, 1, x);
 
 
+N = length(x);
+tNew = (0:N-1)' / fsNew;
+
+% figure;subplot(2,1,1);
+% plot(tNew, x, 'b');
+% xlabel('Time (s)');ylabel('Amplitude');
+% title('Input Signal - Time Domain');grid on;
+% 
+% subplot(2,1,2);
+% plot(tNew, dataBandpass, 'r');
+% xlabel('Time (s)');ylabel('Amplitude');
+% title('Bandpass Filter Output - Time Domain');grid on;
+
+X = fftshift(fft(x));
+Y = fftshift(fft(dataBandpass));
+
+f = (-floor(N/2):ceil(N/2)-1)' * fsNew/N;
+
+magX = 20*log10(abs(X)/N + eps);
+magY = 20*log10(abs(Y)/N + eps);
+
+% figure;plot(f, magX, 'b');
+% hold on;
+% plot(f, magY, 'r');
+% 
+% xline(fL, '--k', '1 kHz');xline(fH, '--k', '3 kHz');
+% 
+% xlabel('Frequency (Hz)');ylabel('Magnitude (dB)');
+% title('Input vs Output Spectrum');
+% legend('Input', 'Bandpass Output');xlim([0 fsNew/2]);grid on;
 
 
+orders = [40 60 80];
+
+% figure;hold on;
+% 
+% for k = 1:length(orders)
+% 
+%     n = orders(k);
+% 
+%     hk = fir1(n, Wn, 'bandpass', hamming(n+1));
+% 
+%     [Hk, fk] = freqz(hk, 1, 8192, fsNew);
+% 
+%     plot(fk, 20*log10(abs(Hk) + eps), ...
+%          'LineWidth', 1.2);
+% 
+% end
+% 
+% xlabel('Frequency (Hz)');ylabel('Magnitude (dB)');
+% title('Effect of FIR Filter Order');
+% legend('Order 40', 'Order 60', 'Order 80');xlim([0 5000]);ylim([-100 10]);grid on;
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% section five (DAC and Signal Reconstruction)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+fsDAC = 12000;
+fsHigh = 44100;
+
+xDAC = dataBandpass(:);
+
+tDAC = (0:N-1)' / fsDAC;
+
+tHigh = (0:floor(tDAC(end)*fsHigh))' / fsHigh;
+
+yZOH = interp1(tDAC, xDAC, tHigh, ...
+               'previous', 'extrap');
+
+yFOH = interp1(tDAC, xDAC, tHigh, ...
+               'linear', 'extrap');
+
+% figure;subplot(3,1,1);
+% plot(tHigh, yZOH, 'r');
+% title('Zero-Order Hold (ZOH)');
+% ylabel('Amplitude');
+% xlim([0.5 0.505]);grid on;
+% 
+% subplot(3,1,2);
+% plot(tHigh, yFOH, 'g');
+% title('First-Order Hold (FOH)');
+% xlabel('Time (s)');ylabel('Amplitude');
+% xlim([0.5 0.505]);grid on;
+
+Nfft = length(tHigh);
+
+fHigh = (-floor(Nfft/2):ceil(Nfft/2)-1)' ...
+        * fsHigh/Nfft;
+
+YZOH = fftshift(fft(yZOH));
+YFOH = fftshift(fft(yFOH));
+
+magZOH = 20*log10(abs(YZOH)/Nfft + eps);
+magFOH = 20*log10(abs(YFOH)/Nfft + eps);
+
+% figure;plot(fHigh, magZOH, 'r');
+% hold on;plot(fHigh, magFOH, 'g');
+% 
+% xlabel('Frequency (Hz)');ylabel('Magnitude (dB)');
+% title('DAC Reconstruction Spectrum Comparison');
+% legend('ZOH', 'FOH');grid on;
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% FFT Spectrum Comparison of All Processing Stages
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+signals = {
+    dataNormal(:)
+    dataNoisy(:)
+    dataFiltered(:)
+    dataBandpass(:)
+    yFOH(:)
+};
+
+samplingRates = [fs, fs, fs, fsNew, fsHigh];
+titles = {
+    'Original Audio'
+    'Noisy Audio'
+    'Anti-Aliasing Filter Output'
+    'Digital FIR Bandpass Output'
+    'DAC Reconstructed Output (FOH)'
+};
+
+% figure;
+% for k = 1:5
+% 
+%     xSignal = signals{k};
+%     N = length(xSignal);
+% 
+%     Fs = samplingRates(k);
+%     X = fftshift(fft(xSignal));
+% 
+%     fAxis = (-floor(N/2):ceil(N/2)-1)' * Fs/N;
+%     Mag = 20*log10(abs(X)/N + eps);
+% 
+%     subplot(5,1,k);
+%     plot(fAxis, Mag, 'b');
+% 
+%     xlabel('Frequency (Hz)');ylabel('Magnitude (dB)');پ
+%     title(titles{k});xlim([0 10000]);grid on;
+% end
+% sgtitle('FFT Spectrum Comparison of Processing Stages');
 
 
 
